@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>架電リスト</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:#1c2430;background:#f4f5f7;font-size:14px;line-height:1.6}
+header{background:#14213d;color:#fff;padding:14px 20px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}
+header span{font-size:12px;opacity:.75}
+header button{margin-left:auto;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:4px 12px;font-size:12px;cursor:pointer}
+.wrap{display:flex;gap:16px;padding:16px 20px;align-items:flex-start;max-width:1280px;margin:0 auto}
+.side{width:280px;flex:none;background:#fff;border:1px solid #dfe2e8;border-radius:8px;padding:14px;position:sticky;top:12px}
+.main{flex:1;min-width:0}
+.side h2{font-size:12px;margin:14px 0 6px;color:#5a6474;font-weight:600}
+.side h2:first-child{margin-top:0}
+.hint{font-size:11px;color:#8a93a3;margin:0 0 6px}
+input[type=text]{width:100%;padding:8px 10px;border:1px solid #c9ced8;border-radius:6px;font-size:14px}
+.chips{display:flex;flex-direction:column;gap:6px}
+.chip{border:1px solid #c9ced8;background:#fff;border-radius:6px;padding:6px 10px;font-size:13px;cursor:pointer;color:#1c2430;text-align:left;display:flex;justify-content:space-between;gap:8px}
+.chip:hover{border-color:#14213d}
+.chip.on{background:#14213d;border-color:#14213d;color:#fff}
+.chip small{opacity:.65;white-space:nowrap}
+label.opt{display:block;margin-top:8px;font-size:13px;cursor:pointer}
+.seg{display:flex;border:1px solid #c9ced8;border-radius:6px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;padding:6px 0;font-size:13px;cursor:pointer}
+.seg button.on{background:#14213d;color:#fff}
+.clear{margin-top:14px;width:100%;padding:7px;border:1px solid #c9ced8;background:#fff;border-radius:6px;cursor:pointer;font-size:13px}
+.summary{margin:2px 0 10px;color:#5a6474;font-size:13px}
+.card{background:#fff;border:1px solid #dfe2e8;border-radius:8px;padding:12px 14px;margin-bottom:8px;display:flex;gap:14px}
+.card.done{opacity:.6}
+.rank{width:34px;flex:none;font-size:20px;font-weight:700;color:#14213d;text-align:center;line-height:1.2}
+.rank small{display:block;font-size:10px;font-weight:400;color:#8a93a3}
+.body{flex:1;min-width:0}
+.name{font-size:15px;font-weight:600;word-break:break-word}
+.name a{color:#0b57d0;font-weight:400;font-size:12px;margin-left:8px;word-break:break-all}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.tag{font-size:11px;padding:1px 8px;border-radius:10px;background:#eef0f4;color:#8a93a3}
+.tag.yes{background:#dcefe0;color:#1d5c2e;font-weight:600}
+.tag.hit{background:#fde9c8;color:#7a4b00;font-weight:600}
+.tag.none{background:#fff;border:1px dashed #c9ced8}
+details{margin-top:4px}
+summary{cursor:pointer;font-size:12px;color:#0b57d0}
+.detail{margin:6px 0 4px;padding:10px 12px;background:#f7f8fa;border-radius:6px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+.detail h3{font-size:12px;margin:10px 0 2px;color:#14213d}
+.detail h3:first-child{margin-top:0}
+.detail a{color:#0b57d0}
+.copy{margin-top:6px;border:1px solid #c9ced8;background:#fff;border-radius:6px;padding:4px 12px;font-size:12px;cursor:pointer}
+.act{width:150px;flex:none;text-align:right}
+.score{font-size:12px;color:#5a6474;margin-bottom:6px}
+.score b{font-size:18px;color:#c2410c}
+select{width:100%;padding:6px;border:1px solid #c9ced8;border-radius:6px;font-size:13px;background:#fff}
+.when{font-size:11px;color:#8a93a3;margin-top:3px;min-height:16px}
+.msg{padding:40px;text-align:center;color:#5a6474;white-space:pre-wrap}
+@media(max-width:760px){.wrap{flex-direction:column;padding:12px}.side{width:100%;position:static}.card{flex-wrap:wrap}.act{width:100%;text-align:left}}
+</style>
+</head>
+<body>
+<header><h1>架電リスト</h1><span id="total"></span><button id="reload">最新を読み込む</button></header>
+<div class="wrap">
+  <div class="side" id="side"></div>
+  <div class="main"><div class="summary" id="summary"></div><div id="list"><div class="msg">読み込み中…</div></div></div>
+</div>
+
+<script src="config.js"></script>
+<script src="scoring.js"></script>
+<script>
+// ---- シートの形 ----
+// 1行目: 見出し / 2行目: リサーチ方針 / 3行目から: 会社
+// A列: 社名 / B列: HP / C列: メール文 / D列から右: 調査項目
+var DATA_START_ROW = 3;
+var COL_NAME = 0, COL_HP = 1, COL_MAIL = 2, COL_ITEMS_FROM = 3;
+var H_RESULT = '架電結果', H_DATE = '架電日';
+var RESULTS = ['不在', '担当者不在', '資料送付', 'アポ獲得', '見込みなし'];
+
+var headers = [], rows = [], items = [];   // items: [{col, name}]
+var iRes = -1, iDate = -1;
+var sel = {};                               // 選んだ項目名
+var state = { q: '', all: false, hideDone: true, n: 25 };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function linkify(s) {
+  return esc(s).replace(/https?:\/\/[^\s<>"'）)、。]+/g, function (u) {
+    return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>';
+  });
+}
+function show(msg) { document.getElementById('list').innerHTML = '<div class="msg">' + esc(msg) + '</div>'; }
+
+// ---- スプレッドシートとのやり取り ----
+// Content-Type を付けずに送る（付けるとブラウザが事前確認を出して失敗する）
+function api(body) {
+  body.token = CONFIG.token;
+  if (CONFIG.sheet) body.sheet = CONFIG.sheet;
+  return fetch(CONFIG.url, { method: 'POST', body: JSON.stringify(body) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.error || '失敗'); return j; });
+}
+
+function load() {
+  if (!window.CONFIG || !CONFIG.url || CONFIG.url.indexOf('XXXX') >= 0) {
+    show('config.js がありません。\nconfig.example.js を config.js という名前でコピーして、URLと合言葉を入れてください。');
+    return;
+  }
+  show('読み込み中…');
+  api({ action: 'read' }).then(function (j) {
+    var v = j.values;
+    headers = v[0].map(String);
+    rows = v.slice(DATA_START_ROW - 1).map(function (r) { return r.map(function (c) { return c == null ? '' : String(c); }); });
+    iRes = headers.indexOf(H_RESULT); iDate = headers.indexOf(H_DATE);
+    items = [];
+    for (var c = COL_ITEMS_FROM; c < headers.length; c++) {
+      if (c === iRes || c === iDate || !headers[c]) continue;
+      items.push({ col: c, name: headers[c] });
+    }
+    rows.forEach(function (r) {
+      r.found = {};
+      items.forEach(function (it) { r.found[it.name] = judge(r[it.col]); });
+    });
+    document.getElementById('total').textContent = '全 ' + rows.length + ' 社';
+    drawSide(); draw();
+  }).catch(function (e) { show('読み込めませんでした: ' + e.message); });
+}
+
+// ---- 左の条件 ----
+function drawSide() {
+  var h = '<h2>キーワード</h2><input type="text" id="q" placeholder="社名・調査内容で探す">';
+  h += '<h2>重視する項目</h2><p class="hint">選んだ項目が「あり」の会社ほど上に来る。何も選ばなければ全項目で採点。</p><div class="chips">';
+  items.forEach(function (it, i) {
+    var n = rows.filter(function (r) { return r.found[it.name] === 'あり'; }).length;
+    h += '<button class="chip' + (sel[it.name] ? ' on' : '') + '" data-item="' + i + '"><span>' + esc(it.name) + '</span><small>' + weightOf(it.name) + '点・あり' + n + '社</small></button>';
+  });
+  h += '</div><h2>出し方</h2>';
+  h += '<label class="opt"><input type="checkbox" id="all"' + (state.all ? ' checked' : '') + '> 選んだ項目がすべて「あり」の会社だけ</label>';
+  h += '<label class="opt"><input type="checkbox" id="hideDone"' + (state.hideDone ? ' checked' : '') + '> 架電済みを除く</label>';
+  h += '<h2>件数</h2><div class="seg">';
+  [10, 25, 50].forEach(function (n) { h += '<button data-n="' + n + '" class="' + (state.n === n ? 'on' : '') + '">上位' + n + '社</button>'; });
+  h += '</div><button class="clear" id="clear">条件をクリア</button>';
+  var side = document.getElementById('side'); side.innerHTML = h;
+  var q = document.getElementById('q'); q.value = state.q;
+  q.oninput = function () { state.q = q.value; draw(); };
+  document.getElementById('all').onchange = function (e) { state.all = e.target.checked; draw(); };
+  document.getElementById('hideDone').onchange = function (e) { state.hideDone = e.target.checked; draw(); };
+  document.getElementById('clear').onclick = function () { sel = {}; state.q = ''; drawSide(); draw(); };
+  side.onclick = function (e) {
+    var t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.n) { state.n = Number(t.dataset.n); drawSide(); draw(); return; }
+    if (t.dataset.item == null) return;
+    var name = items[Number(t.dataset.item)].name;
+    if (sel[name]) delete sel[name]; else sel[name] = true;
+    t.classList.toggle('on'); draw();
+  };
+}
+
+// ---- 右の一覧 ----
+function draw() {
+  var chosen = items.map(function (it) { return it.name; }).filter(function (n) { return sel[n]; });
+  var picked = chosen.length > 0;
+  var scoreItems = picked ? chosen : items.map(function (it) { return it.name; });
+  var max = maxScore(scoreItems), q = state.q.trim().toLowerCase();
+  var list = [];
+  rows.forEach(function (r, i) {
+    var done = iRes >= 0 ? r[iRes] : '';
+    if (state.hideDone && done) return;
+    if (q && r.join(' ').toLowerCase().indexOf(q) < 0) return;
+    var score = scoreCompany(r.found, scoreItems);
+    if (state.all && picked && score < max) return;
+    list.push({ r: r, i: i, score: score, done: done });
+  });
+  list.sort(function (a, b) { return b.score - a.score || a.i - b.i; });
+  var shown = list.slice(0, state.n);
+  document.getElementById('summary').textContent = '該当 ' + list.length + ' 社中、上位 ' + shown.length + ' 社を表示（' +
+    (picked ? '選んだ ' + chosen.length + ' 項目で採点' : '全項目で採点') + '、' + max + ' 点満点）';
+  if (!shown.length) { show('該当する会社がありません'); return; }
+  var h = '';
+  shown.forEach(function (x, k) {
+    var r = x.r;
+    h += '<div class="card' + (x.done ? ' done' : '') + '"><div class="rank">' + (k + 1) + '<small>位</small></div><div class="body">';
+    h += '<div class="name">' + esc(r[COL_NAME]);
+    if (/^https?:\/\//.test(r[COL_HP])) h += '<a href="' + esc(r[COL_HP]) + '" target="_blank" rel="noopener">' + esc(r[COL_HP]) + '</a>';
+    h += '</div><div class="tags">';
+    items.forEach(function (it) {
+      var f = r.found[it.name];
+      var cls = f === 'あり' ? (sel[it.name] ? 'hit' : 'yes') : (f === '未調査' ? 'none' : '');
+      h += '<span class="tag ' + cls + '">' + esc(it.name) + ': ' + f + '</span>';
+    });
+    h += '</div><details><summary>調査の詳細</summary><div class="detail">';
+    items.forEach(function (it) { h += '<h3>' + esc(it.name) + '</h3>' + (r[it.col] ? linkify(r[it.col]) : '未調査'); });
+    h += '</div></details>';
+    if (r[COL_MAIL]) {
+      h += '<details><summary>メール文</summary><div class="detail">' + esc(r[COL_MAIL]) + '</div><button class="copy" data-copy="' + x.i + '">メール文をコピー</button></details>';
+    }
+    h += '</div><div class="act"><div class="score"><b>' + x.score + '</b> / ' + max + ' 点</div>';
+    h += '<select data-i="' + x.i + '"><option value="">未架電</option>';
+    RESULTS.forEach(function (res) { h += '<option' + (x.done === res ? ' selected' : '') + '>' + res + '</option>'; });
+    h += '</select><div class="when">' + esc(iDate >= 0 ? r[iDate] : '') + '</div></div></div>';
+  });
+  var el = document.getElementById('list'); el.innerHTML = h;
+  el.onclick = function (e) {
+    var b = e.target.closest('button[data-copy]'); if (!b) return;
+    navigator.clipboard.writeText(rows[Number(b.dataset.copy)][COL_MAIL]).then(function () {
+      b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = 'メール文をコピー'; }, 1500);
+    });
+  };
+  el.onchange = function (e) { if (e.target.tagName === 'SELECT') saveResult(e.target); };
+}
+
+// ---- 架電結果をスプレッドシートに保存 ----
+function today() {
+  var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+// 「架電結果」「架電日」の列がなければ、右端に見出しを作る
+function ensureColumns() {
+  if (iRes >= 0 && iDate >= 0) return Promise.resolve();
+  var add = [], start = headers.length;
+  if (iRes < 0) { iRes = headers.length; headers.push(H_RESULT); add.push(H_RESULT); }
+  if (iDate < 0) { iDate = headers.length; headers.push(H_DATE); add.push(H_DATE); }
+  return api({ action: 'write', row: 1, col: start + 1, values: [add] });
+}
+function saveResult(s) {
+  var i = Number(s.dataset.i), when = s.parentNode.querySelector('.when');
+  var date = s.value ? today() : '';
+  when.textContent = '保存中…'; s.disabled = true;
+  ensureColumns().then(function () {
+    // 結果と日付の列が隣同士とは限らないので、1マスずつ書く
+    return api({ action: 'write', row: i + DATA_START_ROW, col: iRes + 1, values: [[s.value]] });
+  }).then(function () {
+    return api({ action: 'write', row: i + DATA_START_ROW, col: iDate + 1, values: [[date]] });
+  }).then(function () {
+    rows[i][iRes] = s.value; rows[i][iDate] = date;
+    s.disabled = false; when.textContent = date ? date + ' 保存' : '';
+  }).catch(function (e) {
+    s.disabled = false; when.textContent = '保存できませんでした: ' + e.message;
+  });
+}
+
+document.getElementById('reload').onclick = load;
+load();
+</script>
+</body>
+</html>
