@@ -67,6 +67,29 @@ select{width:100%;padding:6px;border:1px solid #c9ced8;border-radius:6px;font-si
 <script src="config.js"></script>
 <script src="scoring.js"></script>
 <script>
+// ---- 入口のURLと合言葉の受け取り方 ----
+// 1. 手元で開く時: config.js に書いてある値を使う。
+// 2. ネット上のページで開く時: 専用リンクの # 以降（u=入口のID、k=合言葉、s=タブ名）を読み、
+//    このブラウザに覚えさせる。次からは # なしのURLでも開ける。
+//    # 以降はサーバーに送られない。ページ自体にはURLも合言葉も書かない。
+(function () {
+  var KEY = 'callListConfig';
+  if (location.hash.length > 1) {
+    var p = new URLSearchParams(location.hash.slice(1));
+    if (p.get('u') && p.get('k')) {
+      localStorage.setItem(KEY, JSON.stringify({
+        url: 'https://script.google.com/macros/s/' + p.get('u') + '/exec',
+        token: p.get('k'),
+        sheet: p.get('s') || ''
+      }));
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+  if (!window.CONFIG) {
+    try { window.CONFIG = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  }
+})();
+
 // ---- シートの形 ----
 // 1行目: 見出し / 2行目: リサーチ方針 / 3行目から: 会社
 // A列: 社名 / B列: HP / C列: メール文 / D列から右: 調査項目
@@ -102,7 +125,7 @@ function api(body) {
 
 function load() {
   if (!window.CONFIG || !CONFIG.url || CONFIG.url.indexOf('XXXX') >= 0) {
-    show('config.js がありません。\nconfig.example.js を config.js という名前でコピーして、URLと合言葉を入れてください。');
+    show('このブラウザはまだ登録されていません。\n受け取った専用リンクから開いてください。\n（手元のファイルで開く場合は、config.example.js を config.js という名前でコピーして値を入れる）');
     return;
   }
   show('読み込み中…');
