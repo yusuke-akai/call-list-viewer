@@ -12,7 +12,11 @@ var WEIGHTS = {
 };
 var DEFAULT_WEIGHT = 1;
 
+// 画面で変えた配点（このブラウザだけが覚える）。変えていない項目は上の WEIGHTS のまま。
+var CUSTOM_WEIGHTS = {};
+
 function weightOf(item) {
+  if (CUSTOM_WEIGHTS.hasOwnProperty(item)) return CUSTOM_WEIGHTS[item];
   return WEIGHTS.hasOwnProperty(item) ? WEIGHTS[item] : DEFAULT_WEIGHT;
 }
 
@@ -42,4 +46,25 @@ function maxScore(items) {
   var max = 0;
   items.forEach(function (item) { max += weightOf(item); });
   return max;
+}
+
+// ---- 基本情報（Tier）----
+// Tier はスプレッドシートの「Tier」列に入っている。この画面では計算しない。
+// 並べる順番と、画面に出す名前だけをここで決める。
+var TIER_ORDER = ['Tier1', 'Tier2', 'Tier3', 'Tier4', '未採点', '対象外'];
+
+// 「Tier」列のセルを、上の一覧のどれかに直す。空なら「未採点」。
+function tierOf(cellText) {
+  var t = String(cellText == null ? '' : cellText).trim();
+  if (!t) return '未採点';
+  for (var i = 0; i < TIER_ORDER.length; i++) {
+    if (t.indexOf(TIER_ORDER[i]) === 0) return TIER_ORDER[i];
+  }
+  return '未採点';
+}
+
+// 並べ替え用の数字。小さいほど上。
+function tierRank(tier) {
+  var i = TIER_ORDER.indexOf(tier);
+  return i < 0 ? TIER_ORDER.length : i;
 }
