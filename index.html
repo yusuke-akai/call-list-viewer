@@ -13,7 +13,7 @@ header span{font-size:12px;opacity:.75}
 header button{margin-left:auto;background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:4px 12px;font-size:12px;cursor:pointer}
 .wrap{display:flex;gap:16px;padding:16px 20px;align-items:flex-start;max-width:1280px;margin:0 auto}
 .side{width:280px;flex:none;background:#fff;border:1px solid #dfe2e8;border-radius:8px;padding:14px;position:sticky;top:12px}
-.main{flex:1;min-width:0}
+.main{flex:1;min-width:0;width:100%}
 .side h2{font-size:12px;margin:14px 0 6px;color:#5a6474;font-weight:600}
 .side h2:first-child{margin-top:0}
 .hint{font-size:11px;color:#8a93a3;margin:0 0 6px}
@@ -64,6 +64,15 @@ select{width:100%;padding:6px;border:1px solid #c9ced8;border-radius:6px;font-si
 .tier.t3{background:#c9d6f0;color:#14213d}
 .sub{font-size:12px;color:#5a6474;margin-top:2px}
 .msg{padding:40px;text-align:center;color:#5a6474;white-space:pre-wrap}
+@media(min-width:761px){.side{max-height:calc(100vh - 24px);overflow:auto}}
+.extra{display:grid;gap:7px;margin:12px 0;padding:10px;background:#f4f7fb;border-radius:8px;color:#394963;font-size:12px}
+.extra label{display:grid;gap:2px}
+.extra select{min-width:0;color:#14213d}
+.years{display:flex;align-items:end;gap:6px}
+.years label{flex:1;min-width:0}
+.years input{width:100%;padding:6px;border:1px solid #c9ced8;border-radius:6px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 12px;margin:5px 0;font-size:12px;color:#395473}
+.facts a{color:#0952ac;font-weight:600}
 @media(max-width:760px){.wrap{flex-direction:column;padding:12px}.side{width:100%;position:static}.card{flex-wrap:wrap}.act{width:100%;text-align:left}}
 </style>
 </head>
@@ -166,11 +175,70 @@ function load() {
       items.forEach(function (it) { r.found[it.name] = judge(r[it.col]); });
       r.tier = tierOf(iTier >= 0 ? r[iTier] : '');
       r.total = iTotal >= 0 && r[iTotal] !== '' ? Number(r[iTotal]) || 0 : -1;
+      r.extra = readExtra(r);
       r.text = r.join(' ').toLowerCase();
     });
     document.getElementById('total').textContent = '全 ' + rows.length + ' 社';
     drawSide(); draw();
   }).catch(function (e) { show('読み込めませんでした: ' + e.message); });
+}
+
+// 追加の基本情報は絞り込み専用。流動点には含めない。
+var filters = {};
+function readExtra(r) {
+  function cell(key) { return (r[headers.indexOf(key)] || '').trim(); }
+  var location = cell('所在地候補');
+  var prefecture = location.match(/^(東京都|北海道|大阪府|京都府|.{2,3}?県)/);
+  var tools = cell('監視ツール言及').split('、').filter(Boolean).map(function (t) {
+    return /^cloudwatch$/i.test(t) ? 'CloudWatch' : /^zabbix$/i.test(t) ? 'Zabbix' : t;
+  });
+  return { phone: cell('電話候補'), kind: cell('番号種別'), location: location,
+    pref: prefecture ? prefecture[0] : '', year: cell('設立年候補'),
+    id: cell('法人番号候補'), industry: cell('業界'), tools: Array.from(new Set(tools)) };
+}
+function matchesExtra(x) {
+  var f = filters;
+  if (f.phone === 'yes' && !x.phone || f.phone === 'no' && x.phone) return false;
+  if (f.phone === 'rep' && (!x.phone || x.kind !== '代表表記あり')) return false;
+  if (f.phone === 'check' && (!x.phone || x.kind === '代表表記あり')) return false;
+  if (f.pref && x.pref !== f.pref || f.industry && x.industry !== f.industry) return false;
+  if (f.id && Boolean(x.id) !== (f.id === 'yes')) return false;
+  if ((f.from || f.to) && (!x.year || Number(x.year) < Number(f.from || 0) || Number(x.year) > Number(f.to || Infinity))) return false;
+  if (f.tool === 'yes') return x.tools.length > 0;
+  if (f.tool === 'no') return !x.tools.length;
+  return !f.tool || x.tools.indexOf(f.tool) >= 0;
+}
+function extraFields() {
+  if (headers.indexOf('電話候補') < 0) { filters = {}; return ''; }
+  function options(key) {
+    var set = new Set();
+    rows.forEach(function (r) { [].concat(r.extra[key]).forEach(function (x) { if (x) set.add(x); }); });
+    return Array.from(set).sort(function (a,b) { return a.localeCompare(b,'ja'); }).map(function (x) { return [x,x]; });
+  }
+  function menu(key, label, pairs) {
+    if (!pairs.some(function (p) { return p[0] === filters[key]; })) delete filters[key];
+    return '<label>' + label + '<select data-filter="' + key + '"><option value="">すべて</option>' +
+      pairs.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (filters[key] === p[0] ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select></label>';
+  }
+  function year(key,label) {
+    return '<label>' + label + '<input type="number" min="1000" max="9999" placeholder="指定なし" data-filter="' + key + '" value="' + esc(filters[key]) + '"></label>';
+  }
+  var presence = [['yes','あり'],['no','記載なし']];
+  return '<div class="extra">' +
+    menu('phone','電話番号',[['yes','電話番号あり'],['rep','代表表記あり'],['check','窓口要確認'],['no','番号なし・保留']]) +
+    menu('tool','監視ツールの言及',presence.concat(options('tools'))) +
+    '<span>求人・公開資料での言及を含みます。導入状況は要確認。</span>' +
+    menu('pref','所在地（都道府県）',options('pref')) + menu('industry','業界',options('industry')) +
+    '<div class="years">' + year('from','設立年（開始）') + year('to','設立年（終了）') + '</div>' +
+    menu('id','法人番号',presence) + '</div>';
+}
+function extraInfo(x) {
+  var bits = [];
+  if (x.phone) bits.push('<span><a href="tel:' + x.phone.replace(/[^0-9]/g,'') + '">' + esc(x.phone) + '</a> ' + esc(x.kind) + '</span>');
+  if (x.location) bits.push(esc(x.location));
+  if (x.year) bits.push('設立 ' + esc(x.year) + '年');
+  if (x.tools.length) bits.push('監視ツール言及（利用未確認） ' + esc(x.tools.join('、')));
+  return bits.length ? '<div class="facts">' + bits.map(function (b) { return '<span>' + b + '</span>'; }).join('') + '</div>' : '';
 }
 
 // ---- 左の条件 ----
@@ -185,6 +253,7 @@ function drawSide() {
     });
     h += '</div>';
   }
+  h += extraFields();
   h += '<h2>今熱い項目</h2><p class="hint">選んだ項目が「あり」の会社ほど上に来る。何も選ばなければ全項目で採点。右の数字は配点で、変えられる。</p><div class="chips">';
   items.forEach(function (it, i) {
     var n = rows.filter(function (r) { return r.found[it.name] === 'あり'; }).length;
@@ -206,7 +275,13 @@ function drawSide() {
   var ho = document.getElementById('hideOut');
   if (ho) ho.onchange = function (e) { state.hideOut = e.target.checked; draw(); };
   document.getElementById('clear').onclick = function () {
-    sel = {}; selTier = {}; state.q = ''; CUSTOM_WEIGHTS = {}; localStorage.removeItem(WEIGHT_KEY); drawSide(); draw();
+    filters = {}; sel = {}; selTier = {}; state.q = ''; state.all = false;
+    state.hideDone = true; state.hideOut = true; CUSTOM_WEIGHTS = {};
+    localStorage.removeItem(WEIGHT_KEY); drawSide(); draw();
+  };
+  side.oninput = function (e) {
+    var key = e.target.dataset.filter;
+    if (key) { filters[key] = e.target.value; draw(); }
   };
   side.onchange = function (e) {
     var t = e.target; if (t.dataset.w == null) return;
@@ -241,6 +316,7 @@ function draw() {
     if (state.hideDone && done) return;
     if (state.hideOut && r.tier === '対象外') return;
     if (tierPicked && !selTier[r.tier]) return;
+    if (!matchesExtra(r.extra)) return;
     if (q && r.text.indexOf(q) < 0) return;
     var score = scoreCompany(r.found, scoreItems);
     if (state.all && picked && score < max) return;
@@ -253,6 +329,7 @@ function draw() {
   var shown = list.slice(0, state.n);
   document.getElementById('summary').textContent = '該当 ' + list.length + ' 社中、上位 ' + shown.length + ' 社を表示（' +
     (picked ? '選んだ ' + chosen.length + ' 項目で採点' : '全項目で採点') + '、' + max + ' 点満点。同点は Tier の高い順）';
+  if (filters.from && filters.to && +filters.from > +filters.to) { show('設立年の開始は終了以前の年にしてください'); return; }
   if (!shown.length) { show('該当する会社がありません'); return; }
   var h = '';
   shown.forEach(function (x, k) {
@@ -270,6 +347,7 @@ function draw() {
     if (iTarget >= 0 && r[iTarget] && r[iTarget] !== '対象') sub.push(esc(r[iTarget]));
     if (sub.length) h += '<div class="sub">' + sub.join(' ・ ') + '</div>';
     if (iBiz >= 0 && r[iBiz]) h += '<div class="sub">' + esc(r[iBiz]) + '</div>';
+    h += extraInfo(r.extra);
     h += '<div class="tags">';
     items.forEach(function (it) {
       var f = r.found[it.name];
